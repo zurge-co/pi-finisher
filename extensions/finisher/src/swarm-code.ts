@@ -1,4 +1,4 @@
-import { HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES, isHygieneChecked, scanSource, type HygieneViolation } from "./code-hygiene.ts";
+import { HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES, isHygieneChecked, scanSource, type HygieneOptions, type HygieneViolation } from "./code-hygiene.ts";
 
 export interface CodeSlice {
 	id: string;
@@ -195,7 +195,7 @@ export const acceptanceBlock = (acceptance?: string[]): string[] => {
 export const deadlineSecondsOf = (ms: number | undefined): number | undefined =>
 	typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? Math.max(1, Math.round(ms / 1000)) : undefined;
 
-export const buildCodeWorkerPrompt = (slice: CodeSlice, opts: { goal?: string; worktreeDir: string; scopes: string[]; testCommand?: string; sharedContract?: string; acceptance?: string[]; deadlineMs?: number }): string =>
+export const buildCodeWorkerPrompt = (slice: CodeSlice, opts: { goal?: string; worktreeDir: string; scopes: string[]; testCommand?: string; sharedContract?: string; acceptance?: string[]; deadlineMs?: number; hygiene?: HygieneOptions }): string =>
 	[
 		`You are CODER ${slice.id}. GOAL: ${opts.goal ?? "(goal supplied by the main agent)"}`,
 		`The main agent is working on the same goal right now, in parallel with you and the other coders — stay inside your slice and do not wait for it.`,
@@ -208,7 +208,7 @@ export const buildCodeWorkerPrompt = (slice: CodeSlice, opts: { goal?: string; w
 			? [`You are killed without warning ${deadlineSecondsOf(opts.deadlineMs)} seconds after you start — keep every command well inside that: split long builds and full test runs into smaller pieces instead of launching one command that can outlive the deadline.`]
 			: []),
 		"Write the code for YOUR slice only, then stop. Do not try to merge, commit, rebase or touch another slice's files.",
-		`Code rules: no comments in code (line or block). Names and structure carry the intent. Every file your slice changes must stay at or under ${HYGIENE_MAX_LINES} lines and ${HYGIENE_MAX_BYTES / 1024}KB — the harness checks each changed file — so one read of its path returns all of it. A test you add must assert a real law: the harness rejects a test with no assertion, a tautology, or only a shape check.`,
+		`Code rules: no comments in code (line or block). Names and structure carry the intent. Every file your slice changes must stay at or under ${opts.hygiene?.maxLines ?? HYGIENE_MAX_LINES} lines and ${(opts.hygiene?.maxBytes ?? HYGIENE_MAX_BYTES) / 1024}KB — the harness checks each changed file — so one read of its path returns all of it. A test you add must assert a real law: the harness rejects a test with no assertion, a tautology, or only a shape check.`,
 		"Dependencies are already available in your checkout (shared from the main repo) — never run an install, and never write inside node_modules.",
 		opts.testCommand
 			? `Before you finish, run \`${opts.testCommand}\` in your checkout and read the result.`
@@ -220,13 +220,13 @@ export const buildCodeWorkerPrompt = (slice: CodeSlice, opts: { goal?: string; w
 		`Your slice (${slice.id}): ${slice.instruction}`,
 	].join("\n");
 
-export const sliceViolations = (paths: string[], read: (repoRelativePath: string) => string | undefined): HygieneViolation[] => {
+export const sliceViolations = (paths: string[], read: (repoRelativePath: string) => string | undefined, hygiene: HygieneOptions = {}): HygieneViolation[] => {
 	const out: HygieneViolation[] = [];
 	for (const rel of [...new Set(paths.map(normalizeScope))].sort((a, b) => a.localeCompare(b))) {
 		if (!rel || !isHygieneChecked(rel)) continue;
 		const text = read(rel);
 		if (text === undefined) continue;
-		out.push(...scanSource(text, rel).violations);
+		out.push(...scanSource(text, rel, hygiene).violations);
 	}
 	return out;
 };

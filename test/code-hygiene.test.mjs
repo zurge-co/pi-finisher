@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES, buildCodeRulesPrompt, countLines, formatHygieneViolations, scanComments, scanLength, textBytes } from "../extensions/finisher/index.ts";
+import { HARNESS_GUIDELINES, HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES, buildCodeRulesPrompt, buildCodeWorkerPrompt, countLines, finisherDir, formatHygieneViolations, readHygieneLimits, reviewWrittenFile, scanComments, scanLength, textBytes } from "../extensions/finisher/index.ts";
 import { createHygieneHook } from "../extensions/finisher/src/hygiene-hook.ts";
 
 const atLimit = Array.from({ length: HYGIENE_MAX_LINES }, (_, i) => `const v${i} = ${i};`).join("\n");
@@ -50,6 +50,46 @@ test("the two size bounds are independent: few long lines are over on bytes, man
 	assert.equal(lines.length, 1);
 	assert.match(lines[0].detail, /lines >/);
 	assert.doesNotMatch(lines[0].detail, /bytes >/);
+});
+
+test("project hygiene overrides change every enforcement surface without changing other projects", () => {
+	const cwd = mkdtempSync(join(tmpdir(), "finisher-hygiene-custom-"));
+	const fallbackCwd = mkdtempSync(join(tmpdir(), "finisher-hygiene-default-"));
+	const stateDir = finisherDir(cwd);
+	const fallbackStateDir = finisherDir(fallbackCwd);
+	const manyLines = Array.from({ length: 600 }, () => "const value = 1;").join("\n");
+	const dense = "x".repeat(HYGIENE_MAX_BYTES + 1024);
+	try {
+		assert.deepEqual(readHygieneLimits(cwd), { maxLines: 500, maxBytes: 48 * 1024 });
+		mkdirSync(stateDir, { recursive: true });
+		writeFileSync(join(stateDir, "config.json"), JSON.stringify({ hygiene: { maxLines: 1000, maxBytes: 128 * 1024 } }));
+		const limits = readHygieneLimits(cwd);
+		assert.deepEqual(limits, { maxLines: 1000, maxBytes: 131072 });
+		assert.equal(reviewWrittenFile("many.ts", manyLines, limits).ok, true);
+		const rejected = reviewWrittenFile("too-many.ts", `${manyLines}\nconst last = 1;\n${"const extra = 1;\n".repeat(400)}`, limits);
+		assert.equal(rejected.ok, false);
+		assert.match(rejected.message, /1000 lines or 128KB/);
+
+		const prompt = HARNESS_GUIDELINES("en", undefined, false, limits).join("\n");
+		assert.match(prompt, /1000 lines and 128KB/);
+		const worker = buildCodeWorkerPrompt({ id: "s1", instruction: "test" }, { worktreeDir: "/tmp/worker", scopes: [], hygiene: limits });
+		assert.match(worker, /1000 lines and 128KB/);
+
+		writeFileSync(join(cwd, "many.ts"), manyLines);
+		writeFileSync(join(cwd, "dense.ts"), dense);
+		writeFileSync(join(fallbackCwd, "many.ts"), manyLines);
+		writeFileSync(join(fallbackCwd, "dense.ts"), dense);
+		const hook = createHygieneHook({ state: {}, persist: () => {}, updateWidget: () => {}, pi: { on: () => {} } });
+		assert.equal(hook.applyHygieneCheck({ toolName: "bash", input: { command: "printf x > many.ts" } }, { cwd }), undefined);
+		assert.equal(hook.applyHygieneCheck({ toolName: "bash", input: { command: "printf x > dense.ts" } }, { cwd }), undefined);
+		assert.equal(hook.applyHygieneCheck({ toolName: "bash", input: { command: "printf x > many.ts" } }, { cwd: fallbackCwd })?.isError, true);
+		assert.equal(hook.applyHygieneCheck({ toolName: "bash", input: { command: "printf x > dense.ts" } }, { cwd: fallbackCwd })?.isError, true);
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+		rmSync(fallbackCwd, { recursive: true, force: true });
+		rmSync(stateDir, { recursive: true, force: true });
+		rmSync(fallbackStateDir, { recursive: true, force: true });
+	}
 });
 
 test("comment detection is a string-aware scan: what looks inside a literal is not a comment", () => {

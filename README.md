@@ -254,12 +254,20 @@ steer count and log path.
 | Command | What it does |
 |---|---|
 | `/finisher models` | set the **model priority ladder** (`priority1` … `priority5`) — there are no per-role overrides: every sub-agent auto-picks from the ladder |
+| `/finisher config` | the **per-project settings** as a modal: the code-hygiene limits (500 lines / 48KB by default, raise them per project), the consult mode, peer review, fresh context and the two deadlines |
 | `/finisher gaps` | the **extra-lap journal**: every fix lap a failed verify appended, ranked so the most-often-missed kind of lap comes first — the plan gets better instead of guessed |
 
 `/finisher models` opens the ladder picker in the TUI and prints the same ladder, the main model and any
 ignored per-role key outside it; `/finisher gaps` prints the digest of `~/.pi/finisher/laps.jsonl` (goal,
 round, `lap n/n`, the added fix laps and each case result with its reason — one JSON line per replan).
 Both are read-only until you pick a slot, and an unset slot is simply not used.
+
+`/finisher config` opens the settings picker and writes the one key you chose into
+`~/.pi/finisher/<project>/config.json` — never into the workspace. `hygiene.maxLines` and `hygiene.maxBytes`
+are the same knobs the hygiene gate reports on and the same numbers every agent is told (500 lines / 48KB
+until you raise them, because a raised ceiling is a file a single read no longer returns whole), and
+`↺ use the default` deletes just that key: an emptied parent object is pruned, so the rest of the file — and
+every other setting — stays exactly as it was. Outside the TUI the same command prints the table instead.
 
 | Shortcut | What it does |
 |---|---|
@@ -308,11 +316,16 @@ more — it is reported as ignored.
 `~/.pi/finisher/<project>/config.json`
 
 ```json
-{ "swarmConcurrency": 5, "subagentTimeoutMs": { "default": 1200000 }, "freshContext": true }
+{ "swarmConcurrency": 5, "subagentTimeoutMs": { "default": 1200000 }, "freshContext": true, "hygiene": { "maxLines": 1000, "maxBytes": 131072 } }
 ```
 
 Unset slots are simply not used; there is no ceiling key anywhere — if one is present it is
 reported as ignored, never obeyed.
+
+`hygiene.maxLines` and `hygiene.maxBytes` optionally override the source-file limits for this
+workspace only. The defaults remain 500 lines and 48KB (49152 bytes); invalid values fall back to
+the default independently for each bound. The override applies to write hooks, swarm worker checks,
+and the limits stated in agent prompts.
 
 ## Verification runs once, at the end
 
@@ -443,7 +456,7 @@ A broken config falls back to the default rather than failing a tool call.
 
 - **No comments in code** (line or block); a load-bearing reason must carry
   `finisher-hygiene-allow: <why>`. Violations come straight back to the same turn.
-- **A file stays at or under 500 lines** — split it instead of growing past that.
+- **A file stays within the workspace's hygiene limits (500 lines and 48KB by default)** — split it instead of growing past that, or set `hygiene.maxLines` / `hygiene.maxBytes` in the project config when a different bound is deliberate.
 - **Tests are proof, not coverage** — a test that would pass with the logic broken is worse than none.
 
 ## Files

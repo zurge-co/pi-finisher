@@ -2,6 +2,7 @@ import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { formatHygieneViolations } from "./code-hygiene.ts";
+import { readHygieneLimits } from "./hygiene-config.ts";
 import { createDelivery, deliverSlice, deliveryAdvice, mergeCommand, removeDelivery, writeDelivery, type DeliveryRun } from "./delivery.ts";
 import { analyzeTestFile, formatTestFindings, isTestFile } from "./test-quality.ts";
 import { costCeilingKeysPresent } from "./goal-run.ts";
@@ -64,6 +65,7 @@ export const createCodeSwarm = (ctx: HarnessContext) => {
 		opts: { slots: SwarmSlot[]; concurrency: number; maxAttempts: number; goal?: string; sig?: AbortSignal; ladder: string[]; source: string; notes: string; budget?: string | null },
 	): Promise<{ content: { type: "text"; text: string }[]; details: Record<string, unknown>; isError?: boolean }> => {
 		const runId = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+		const hygiene = readHygieneLimits(ctx.cwd);
 		let plans: SlicePlan[];
 		try {
 			plans = planSlices(slices, join(finisherDir(ctx.cwd), "worktree", "swarm"), runId);
@@ -100,6 +102,7 @@ export const createCodeSwarm = (ctx: HarnessContext) => {
 				});
 				const slice = task.payload!;
 				const prompt = buildCodeWorkerPrompt(slice, {
+					hygiene,
 					worktreeDir: plan.worktreeDir,
 					scopes: plan.scopes,
 					deadlineMs: subagentTimeout("coder", ctx.cwd),
@@ -130,9 +133,9 @@ export const createCodeSwarm = (ctx: HarnessContext) => {
 						} catch {
 							return undefined;
 						}
-					});
+					}, hygiene);
 					if (violations.length) {
-						return { ok: false, output: `your slice broke the code rules — fix these in your checkout, then report FILES: again\n${formatHygieneViolations(violations)}` };
+						return { ok: false, output: `your slice broke the code rules — fix these in your checkout, then report FILES: again\n${formatHygieneViolations(violations, 20, 12, hygiene)}` };
 					}
 					const weakTests = changed.filter(isTestFile).flatMap((rel) => {
 						const abs = join(plan.worktreeDir, rel);

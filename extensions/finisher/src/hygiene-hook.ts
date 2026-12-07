@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { HYGIENE_MAX_BYTES, isHygieneChecked } from "./code-hygiene.ts";
+import { isHygieneChecked } from "./code-hygiene.ts";
+import { readHygieneLimits } from "./hygiene-config.ts";
 import { buildFileReviewReport, commandWritePaths, oversizeFileReview, reviewWrittenFile, scriptWrites, stdinTargets, type FileReview } from "./review-file.ts";
 import { suiteWriteGate } from "./suite-budget.ts";
 import { type Persist, type UpdateWidget, type HarnessContext } from "./kit.ts";
@@ -37,6 +38,7 @@ export const createHygieneHook = (ctx: HarnessContext) => {
 
 	const applyHygieneCheck = (ev: any, ctx: ExtensionContext): { content?: any[]; isError?: boolean } | undefined => {
 		if (ev.toolName !== "write" && ev.toolName !== "edit" && ev.toolName !== "bash") return undefined;
+		const hygiene = readHygieneLimits(ctx.cwd);
 		const bad: FileReview[] = [];
 		for (const target of [...new Set(targetsFor(ev))]) {
 			const abs = resolve(ctx.cwd, target);
@@ -48,8 +50,8 @@ export const createHygieneHook = (ctx: HarnessContext) => {
 			} catch {
 				continue;
 			}
-			if (bytes > HYGIENE_MAX_BYTES) {
-				bad.push(oversizeFileReview(rel, bytes));
+			if (bytes > hygiene.maxBytes) {
+				bad.push(oversizeFileReview(rel, bytes, hygiene));
 				continue;
 			}
 			let text: string;
@@ -58,7 +60,7 @@ export const createHygieneHook = (ctx: HarnessContext) => {
 			} catch {
 				continue;
 			}
-			const review = reviewWrittenFile(rel, text);
+			const review = reviewWrittenFile(rel, text, hygiene);
 			if (!review.ok) bad.push(review);
 		}
 		if (!bad.length) {

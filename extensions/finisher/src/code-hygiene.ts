@@ -223,7 +223,7 @@ export const scanSource = (text: string, path: string, opts: HygieneOptions = {}
 	};
 };
 
-export const formatHygieneViolations = (violations: HygieneViolation[], limit = 20, files = 12): string => {
+export const formatHygieneViolations = (violations: HygieneViolation[], limit = 20, files = 12, opts: HygieneOptions = {}): string => {
 	if (!violations.length) return "";
 	const byFile = new Map<string, HygieneViolation[]>();
 	for (const v of violations) {
@@ -231,9 +231,11 @@ export const formatHygieneViolations = (violations: HygieneViolation[], limit = 
 		list.push(v);
 		byFile.set(v.path, list);
 	}
+	const maxLines = opts.maxLines ?? HYGIENE_MAX_LINES;
+	const maxBytes = opts.maxBytes ?? HYGIENE_MAX_BYTES;
 	const out: string[] = [
 		`${violations.length} code-hygiene violation(s) in ${byFile.size} file(s)`,
-		`rules: no comments in code, no file over ${HYGIENE_MAX_LINES} lines or ${HYGIENE_MAX_BYTES / 1024}KB`,
+		`rules: no comments in code, no file over ${maxLines} lines or ${maxBytes / 1024}KB`,
 	];
 	let shown = 0;
 	for (const [path, list] of byFile) {
@@ -250,12 +252,12 @@ export const formatHygieneViolations = (violations: HygieneViolation[], limit = 
 	return out.join("\n");
 };
 
-export const buildCodeRulesPrompt = (): string =>
+export const buildCodeRulesPrompt = (opts: HygieneOptions = {}): string =>
 	[
 		"Code rules for everything you write (enforced by the harness after your edit):",
 		"- No comments in code: no line comments and no block comments. Names and structure carry the intent. Only a load-bearing reason may stay, and it must carry the marker " +
 			`${HYGIENE_EXEMPT}: <why>.`,
-		`- A file you create or rewrite must stay at or under ${HYGIENE_MAX_LINES} lines and ${HYGIENE_MAX_BYTES / 1024}KB; split it instead of growing past that. Size is the page a reader gets back, and both bounds decide whether one call returns the whole module.`,
+		`- A file you create or rewrite must stay at or under ${opts.maxLines ?? HYGIENE_MAX_LINES} lines and ${(opts.maxBytes ?? HYGIENE_MAX_BYTES) / 1024}KB; split it instead of growing past that. Size is the page a reader gets back, and both bounds decide whether one call returns the whole module.`,
 		"- Tests are proof, not coverage. Write the few that establish a real property — a bound holds for every input, an ordering is total, a boundary is exact, an invariant survives a transformation — and skip whatever only re-states the code. A test that would still pass if the logic were wrong is worse than no test.",
 		"- Prefer one property that must hold over many examples that merely happen to: name the property in the test, assert the law, not the screenplay.",
 		"- A test with no assertion, a tautology (assert(true), assert.equal(x, x)) or nothing but existence/type checks is REJECTED by the harness — it can never fail, so it is filler. Delete it or assert a real law.",

@@ -1,4 +1,4 @@
-import { CODE_HYGIENE_GUIDELINE, HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES } from "./code-hygiene.ts";
+import { buildCodeRulesPrompt, HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES, type HygieneOptions } from "./code-hygiene.ts";
 import { SWARM_ROUTING_GUIDELINE } from "./swarm.ts";
 import { TIMEOUT_RULE } from "./timeout.ts";
 import { DEFAULT_GOAL_LANG, languageGuideline } from "./human-language.ts";
@@ -24,8 +24,10 @@ export const GOAL_OPEN_GUIDELINE =
 export const CLARIFY_GUIDELINE =
 	"A clarify question exists for one reason only: one word the human typed can go more than one way and you genuinely cannot tell which reading they meant. Then — and only then — pass your own questions in the `clarify` cases of goal, written from your own reading of their words, in their language, each with the readings you actually see (2 to 5 choices, at most 3 questions), and expect an 'as I said is enough' escape last so they can keep their own words. The harness supplies no question and no choice, ever: that parameter starts empty and stays empty unless you fill it. If thinking it through leaves you in no doubt, or only one reading is possible, ask nothing at all — leave it out, add no note, and goal goes straight to the confirm dialog with no question in front of it. A question you invented to look thorough is worse than silence, and never ask how the work is done or how far it reaches: that is yours to decide, not theirs to answer.";
 
-export const READ_WHOLE_FILE_GUIDELINE =
-	`Read a module whole: every file here stays at or under ${HYGIENE_MAX_LINES} lines and ${HYGIENE_MAX_BYTES / 1024}KB, so a read of the path alone returns all of it. A call that passes offset or a limit pages a file that already fits — one turn per page, and what you then reason about is a slice of the module treated as if it were the whole.`;
+export const readWholeFileGuideline = (hygiene: HygieneOptions = {}): string =>
+	`Read a module whole: every file here stays at or under ${hygiene.maxLines ?? HYGIENE_MAX_LINES} lines and ${(hygiene.maxBytes ?? HYGIENE_MAX_BYTES) / 1024}KB, so a read of the path alone returns all of it. A call that passes offset or a limit pages a file that already fits — one turn per page, and what you then reason about is a slice of the module treated as if it were the whole.`;
+
+export const READ_WHOLE_FILE_GUIDELINE = readWholeFileGuideline();
 
 export const CHECK_PROOF_GUIDELINE =
 	`Proof is a recorded check, and the project's own test runner is that check: name the script the repo already has — \`npm run --silent test\`, a test:e2e script, vitest, jest, playwright, node --test — and put a UI case into that suite. A headless script of your own that measures DOM, contrast or scroll offset is the last resort, never the first: a small UI tweak breaks it, and keeping it costs more than the feature it guards. verify writes one PASS/FAIL line per case to ${STATE_HOME_LABEL}/checks/checks.jsonl, so never add a test file only to prove a case and never re-run a suite that already ran green after the last edit.`;
@@ -47,12 +49,12 @@ export const intentRules = (intent?: TurnIntent, goalOpen = false): string[] => 
 	return [INTENT_GUIDELINE, GOAL_WHEN_WORK_GUIDELINE, CLARIFY_GUIDELINE];
 };
 
-export const HARNESS_GUIDELINES = (lang?: string, intent?: TurnIntent, goalOpen = false): string[] => [
+export const HARNESS_GUIDELINES = (lang?: string, intent?: TurnIntent, goalOpen = false, hygiene: HygieneOptions = {}): string[] => [
 	...intentRules(intent, goalOpen),
 	GROUNDING_GUIDELINE,
 	LEGACY_GUIDELINE,
-	CODE_HYGIENE_GUIDELINE,
-	READ_WHOLE_FILE_GUIDELINE,
+	buildCodeRulesPrompt(hygiene),
+	readWholeFileGuideline(hygiene),
 	SWARM_ROUTING_GUIDELINE,
 	CHECK_PROOF_GUIDELINE,
 	EVIDENCE_RULE,
@@ -61,8 +63,8 @@ export const HARNESS_GUIDELINES = (lang?: string, intent?: TurnIntent, goalOpen 
 	languageGuideline(lang ?? DEFAULT_GOAL_LANG),
 ];
 
-export const harnessSystemPrompt = (base: string, lang?: string, bulletin?: string, intent?: TurnIntent, goalOpen = false): string =>
-	[base, ...HARNESS_GUIDELINES(lang, intent, goalOpen), ...(bulletin ? [bulletin] : [])].join("\n\n");
+export const harnessSystemPrompt = (base: string, lang?: string, bulletin?: string, intent?: TurnIntent, goalOpen = false, hygiene: HygieneOptions = {}): string =>
+	[base, ...HARNESS_GUIDELINES(lang, intent, goalOpen, hygiene), ...(bulletin ? [bulletin] : [])].join("\n\n");
 
 export const countOccurrences = (haystack: string, needle: string): number => {
 	if (!needle) return 0;

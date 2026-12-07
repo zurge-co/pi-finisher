@@ -8,6 +8,7 @@ import { consentLifts, humanResumes, sessionIdFrom } from "./src/goal-confirm.ts
 import { claimGoalStopAbort, clearGoalStop, goalStopGate, stopLanguage } from "./src/goal-stop.ts";
 import { DEFAULT_GOAL_LANG, humanLanguage } from "./src/human-language.ts";
 import { harnessSystemPrompt } from "./src/system-prompt.ts";
+import { readHygieneLimits } from "./src/hygiene-config.ts";
 import { intakeDirective, intakeOpen } from "./src/intake.ts";
 import { legacyDirective, legacyToolHint } from "./src/legacy-names.ts";
 import { writesFiles } from "./src/verify-checks.ts";
@@ -49,6 +50,8 @@ export * from "./src/subagent-log.ts";
 export * from "./src/models.ts";
 export * from "./src/swarm.ts";
 export * from "./src/code-hygiene.ts";
+export * from "./src/hygiene-config.ts";
+export * from "./src/config-file.ts";
 export * from "./src/test-quality.ts";
 export * from "./src/review-file.ts";
 export * from "./src/goal-confirm.ts";
@@ -280,7 +283,7 @@ export default function (pi: ExtensionAPI) {
 		const intake = !intakeOpen(live.goalDriver) && prompt ? intakeDirective(prompt, live.humanLang, live.turnIntent) : "";
 		const legacy = prompt ? legacyDirective(prompt, live.humanLang) : "";
 		const extra = [intake, legacy, bulletin, liveTrackerText(ctx)].filter(Boolean).join("\n\n");
-		const sp = harnessSystemPrompt(event.systemPrompt, live.humanLang ?? DEFAULT_GOAL_LANG, extra, live.turnIntent, goalOpenFor(live.goalDriver));
+		const sp = harnessSystemPrompt(event.systemPrompt, live.humanLang ?? DEFAULT_GOAL_LANG, extra, live.turnIntent, goalOpenFor(live.goalDriver), readHygieneLimits(ctx.cwd));
 		if (sp === event.systemPrompt) return;
 		return { systemPrompt: sp };
 	});

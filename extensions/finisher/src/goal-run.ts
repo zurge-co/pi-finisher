@@ -4,7 +4,7 @@ import { finisherDir } from "./types.ts";
 
 export const SURFACE_TOOLS = ["goal", "lap", "code", "verify", "steer"] as const;
 export const RETIRED_TOOLS = ["zense_spec", "zense_adr", "zense_eval", "zense_review", "zense_accept", "zense_discard", "zense_longrun", "zense_ask"] as const;
-export const SURFACE_COMMANDS = ["models", "gaps"] as const;
+export const SURFACE_COMMANDS = ["models", "config", "gaps"] as const;
 export const RETIRED_COMMANDS = ["approve", "gate", "longrun", "memory", "ext-config-show", "distill", "resume", "status", "accept", "discard", "agents", "fresh-context", "surface"] as const;
 export const APPLY_BACK_COMMANDS: readonly string[] = [];
 

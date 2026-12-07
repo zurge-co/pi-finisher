@@ -1,4 +1,4 @@
-import { HYGIENE_MAX_BYTES, formatHygieneViolations, isHygieneChecked, lengthDetail, scanSource, type HygieneViolation } from "./code-hygiene.ts";
+import { HYGIENE_MAX_BYTES, formatHygieneViolations, isHygieneChecked, lengthDetail, scanSource, type HygieneOptions, type HygieneViolation } from "./code-hygiene.ts";
 import { analyzeTestFile, formatTestFindings, isTestFile, type TestFinding } from "./test-quality.ts";
 
 export interface FileReview {
@@ -9,11 +9,11 @@ export interface FileReview {
 	message: string;
 }
 
-export const reviewWrittenFile = (path: string, text: string): FileReview => {
-	const violations = isHygieneChecked(path) ? scanSource(text, path).violations : [];
+export const reviewWrittenFile = (path: string, text: string, opts: HygieneOptions = {}): FileReview => {
+	const violations = isHygieneChecked(path) ? scanSource(text, path, opts).violations : [];
 	const weakTests = isTestFile(path) ? analyzeTestFile(text, path) : [];
 	const parts: string[] = [];
-	if (violations.length) parts.push(formatHygieneViolations(violations));
+	if (violations.length) parts.push(formatHygieneViolations(violations, 20, 12, opts));
 	if (weakTests.length) parts.push(formatTestFindings(weakTests));
 	return {
 		ok: !violations.length && !weakTests.length,
@@ -24,9 +24,9 @@ export const reviewWrittenFile = (path: string, text: string): FileReview => {
 	};
 };
 
-export const oversizeFileReview = (path: string, bytes: number): FileReview => {
-	const violations: HygieneViolation[] = [{ path, kind: "length", detail: lengthDetail("bytes", bytes, HYGIENE_MAX_BYTES) }];
-	return { ok: false, path, violations, weakTests: [], message: formatHygieneViolations(violations) };
+export const oversizeFileReview = (path: string, bytes: number, opts: HygieneOptions = {}): FileReview => {
+	const violations: HygieneViolation[] = [{ path, kind: "length", detail: lengthDetail("bytes", bytes, opts.maxBytes ?? HYGIENE_MAX_BYTES) }];
+	return { ok: false, path, violations, weakTests: [], message: formatHygieneViolations(violations, 20, 12, opts) };
 };
 
 export const buildFileReviewReport = (review: FileReview): string =>
