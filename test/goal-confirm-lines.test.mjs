@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHROME_TEXT_MAX, goalChrome, goalConfirmLines } from "../extensions/finisher/index.ts";
+import { CHROME_TEXT_MAX, GOAL_CHROME_KEYS, goalChrome, goalConfirmLines } from "../extensions/finisher/index.ts";
 
 const goal = "ทำให้ goal dialog เป็นภาษาของคนที่อ่าน";
 const cases = ["ข้อแรกเป็นจริงกับผลลัพธ์จริง", "ข้อสองเป็นจริงกับผลลัพธ์จริง", "ข้อสามเป็นจริงกับผลลัพธ์จริง"];
@@ -53,4 +53,17 @@ test("a supplied chrome string is used only when it is one readable line", () =>
 	assert.equal(goalChrome("th", { header: long }).header, long, "a label at the bound is usable");
 	assert.equal(goalChrome("th", { header: `${long}y` }).header, base.header, "one over the bound is refused, not truncated");
 	for (const bad of ["", "   ", "a\nb", "a\tb", "a\u0007b", 42, null, undefined]) assert.equal(goalChrome("th", { header: bad }).header, base.header, `${JSON.stringify(bad)} is not a label`);
+});
+
+test("the box says in plain words when it is done and what confirming starts, in the human's own language", () => {
+	const shown = { en: goalChrome("en"), th: goalChrome("th") };
+	assert.match(shown.en.header, /call it done when/, "the English header states the finish line the human is agreeing to");
+	assert.match(shown.th.header, /เรียกได้ว่าเสร็จเมื่อ/, "and the Thai header says the same thing, never an English leftover");
+	assert.match(shown.en.note, /after you confirm/, "the note says what confirming starts, in the words a human uses");
+	assert.match(shown.th.note, /หลังยืนยัน/, "the Thai note says it too");
+	for (const [lang, chrome] of Object.entries(shown))
+		for (const key of GOAL_CHROME_KEYS) {
+			assert.ok(chrome[key].trim().length > 0, `${lang}.${key} is a real label`);
+			assert.ok(!/[\n\r]/.test(chrome[key]), `${lang}.${key} is one line, or the box would grow a row nobody budgeted`);
+		}
 });

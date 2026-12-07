@@ -21,6 +21,9 @@ export const WORK_FORCED_GUIDELINE =
 export const GOAL_OPEN_GUIDELINE =
 	"A goal is open: this turn continues a run the human already confirmed, whatever consultMode says. Answer what they ask, then keep driving the plan — close the current lap, fix what failed, verify when every lap is closed — instead of treating the turn as a fresh conversation or asking to confirm the goal again. Only a human instruction or the harness's own verdict ends the run, never a quiet decision of yours to stop.";
 
+export const GOAL_WORDS_GUIDELINE =
+	"Write the goal and every case as the result the human can see and use: the thing they will be able to do, the screen that will be there, the command that will work, the number that stops being wrong. A technical fact belongs when it is the real requirement (`no file over 500 lines`, `GET /orders returns 404`), and then it carries what that gives them in the same case — \"so any agent reads a module whole in one call\", \"so the app shows a not-found page instead of a crash\". Name a file, symbol or table only when the human named it: a case whose result they cannot picture is the wrong case, even when it is true.";
+
 export const CLARIFY_GUIDELINE =
 	"A clarify question exists for one reason only: one word the human typed can go more than one way and you genuinely cannot tell which reading they meant. Then — and only then — pass your own questions in the `clarify` cases of goal, written from your own reading of their words, in their language, each with the readings you actually see (2 to 5 choices, at most 3 questions), and expect an 'as I said is enough' escape last so they can keep their own words. The harness supplies no question and no choice, ever: that parameter starts empty and stays empty unless you fill it. If thinking it through leaves you in no doubt, or only one reading is possible, ask nothing at all — leave it out, add no note, and goal goes straight to the confirm dialog with no question in front of it. A question you invented to look thorough is worse than silence, and never ask how the work is done or how far it reaches: that is yours to decide, not theirs to answer.";
 
@@ -45,8 +48,8 @@ export const forcedWork = (intent?: TurnIntent): boolean => intent === "work";
 export const intentRules = (intent?: TurnIntent, goalOpen = false): string[] => {
 	if (goalOpen) return [GOAL_OPEN_GUIDELINE];
 	if (consultTurn(intent)) return [CONSULT_GUIDELINE];
-	if (forcedWork(intent)) return [WORK_FORCED_GUIDELINE, GOAL_FIRST_GUIDELINE, CLARIFY_GUIDELINE];
-	return [INTENT_GUIDELINE, GOAL_WHEN_WORK_GUIDELINE, CLARIFY_GUIDELINE];
+	if (forcedWork(intent)) return [WORK_FORCED_GUIDELINE, GOAL_FIRST_GUIDELINE, CLARIFY_GUIDELINE, GOAL_WORDS_GUIDELINE];
+	return [INTENT_GUIDELINE, GOAL_WHEN_WORK_GUIDELINE, CLARIFY_GUIDELINE, GOAL_WORDS_GUIDELINE];
 };
 
 export const HARNESS_GUIDELINES = (lang?: string, intent?: TurnIntent, goalOpen = false, hygiene: HygieneOptions = {}): string[] => [

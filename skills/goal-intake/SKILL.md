@@ -24,6 +24,11 @@ Nothing else has to be configured. It is on from install, in every session.
 - The cases are the human's own lines that follow it. Keep at most five. A case the human cannot
   find in their own message is a case they cannot weigh.
 - Do not translate, do not sharpen, do not add a case for something the human never asked for.
+- Each case is written as the result the human can see and use: the thing they will be able to do, the
+  screen that will be there, the command that will work, the number that stops being wrong. When the
+  fact has to be technical, the case says in the same line what it gives them — `no file over 500
+  lines, so any module reads whole in one call`, `GET /orders returns 404, so the app shows a
+  not-found page instead of a crash`. A file, symbol or table is named only when the human named it.
 - When the message is one line, the goal line is also its single case.
 - A case the human alone can check is passed as `{ id, human: true, note }` — it is reported to them
   separately and never fails the run.

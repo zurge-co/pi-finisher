@@ -178,7 +178,7 @@ export const registerTools = (ctx: HarnessContext) => {
 		parameters: Type.Object({
 			goal: Type.String({ description: "the outcome, in the human's words — one goal per run" }),
 			start: Type.Optional(Type.Boolean({ description: "true when the human is saying go: it is the only way a conversation turn starts a run (and the only way it opens a dialog)" })),
-			cases: Type.Optional(Type.Array(Type.String(), { description: "the cases that make the goal true (defaults to the goal text itself when omitted)" })),
+			cases: Type.Optional(Type.Array(Type.String(), { description: "the cases that make the goal true (defaults to the goal text itself when omitted) — each one the result the human can see or use, and a technical fact carries what it gives them: `no file over 500 lines, so any module reads whole in one call`" })),
 			lang: Type.Optional(Type.String({ description: "the language the human writes in (e.g. th, ja, pt-BR) — the confirm dialog uses it" })),
 			chrome: Type.Optional(
 				Type.Object({

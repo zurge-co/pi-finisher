@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { goalDialogWrap, graphemes } from "../extensions/finisher/index.ts";
+import { visibleWidth } from "@earendil-works/pi-tui";
 
 const THAI_MARK = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/;
 
@@ -34,5 +35,5 @@ test("mixed text keeps every character and still breaks Latin words at spaces", 
 test("the width is a hard bound: a wider box never produces more rows", () => {
 	const counts = [4, 8, 16, 32, 64].map((w) => goalDialogWrap(thai, w).length);
 	for (let i = 1; i < counts.length; i++) assert.ok(counts[i] <= counts[i - 1], `rows must not grow as the box widens: ${JSON.stringify(counts)}`);
-	assert.equal(goalDialogWrap(thai, graphemes(thai).length).length, 1, "a box as wide as the goal needs exactly one row");
+	assert.equal(goalDialogWrap(thai, visibleWidth(thai)).length, 1, "a box as wide as the goal is in columns needs exactly one row");
 });

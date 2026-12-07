@@ -41,10 +41,10 @@ export const GOAL_AFTER_CONFIRM_NOTE = "goal confirmed — no gate between here 
 
 export type GoalAskOutcome = "confirmed" | "declined" | "unavailable" | "timeout";
 
-export const GOAL_CONFIRM_TITLE = "▚ confirm this goal once";
-export const GOAL_CONFIRM_KEYS = "y / enter = confirm  •  n / esc = decline";
+export const GOAL_CONFIRM_TITLE = "▚ is this the goal you meant?";
+export const GOAL_CONFIRM_KEYS = "y / enter = confirm and run it  •  n / esc = not this one";
 
-export const GOAL_SCROLL_KEYS = "↑↓ / wheel = scroll  •  space = read the chat without closing";
+export const GOAL_SCROLL_KEYS = "↑↓ / wheel = scroll  •  space = peek at the chat, the dialog stays open";
 
 export interface GoalChrome {
 	title: string;
@@ -59,18 +59,18 @@ const EN_CHROME: GoalChrome = {
 	title: GOAL_CONFIRM_TITLE,
 	keys: GOAL_CONFIRM_KEYS,
 	keysLine: GOAL_SCROLL_KEYS,
-	header: "the goal is met when every case below is true of the real result:",
-	note: "after you confirm: no further approval, no token or cost ceiling — every case is verified and the report comes once.",
-	emptyGoal: "(no goal stated)",
+	header: "you can call it done when each of these is true in real use:",
+	note: "after you confirm: I run it myself until every case is proven by a run — no further approval, no token or cost cap — and you get one report at the end.",
+	emptyGoal: "(you have not stated a goal yet)",
 };
 
 const TH_CHROME: GoalChrome = {
-	title: "▚ ยืนยันเป้าหมายครั้งเดียว",
-	keys: "y / enter = ยืนยัน  •  n / esc = ไม่ยืนยัน",
-	keysLine: "↑↓ / wheel = เลื่อน  •  space = อ่านแชทโดยไม่ปิดกล่อง",
-	header: "เป้าหมายนี้สำเร็จเมื่อทุกข้อด้านล่างเป็นจริงกับผลลัพธ์จริง:",
-	note: "หลังยืนยัน: ไม่มีการขออนุมัติอีก ไม่มีเพดานโทเคนหรือค่าใช้จ่าย — ทุกข้อจะถูกพิสูจน์ และรายงานครั้งเดียวตอนจบ",
-	emptyGoal: "(ยังไม่ได้ระบุเป้าหมาย)",
+	title: "▚ นี่คือเป้าหมายที่คุณต้องการใช่ไหม",
+	keys: "y / enter = ยืนยันและลงมือ  •  n / esc = ยังไม่ใช่",
+	keysLine: "↑↓ / wheel = เลื่อน  •  space = แอบดูแชทโดยกล่องยังเปิดอยู่",
+	header: "เรียกได้ว่าเสร็จเมื่อทุกข้อนี้เป็นจริงตอนใช้งานจริง:",
+	note: "หลังยืนยัน: ผมลงมือเองจนทุกข้อพิสูจน์ได้ด้วยการรันจริง — ไม่ถามอนุมัติซ้ำ ไม่มีเพดานโทเคนหรือค่าใช้จ่าย แล้วสรุปให้ครั้งเดียวตอนจบ",
+	emptyGoal: "(ยังไม่ได้บอกเป้าหมาย)",
 };
 
 const CHROME: Record<string, GoalChrome> = { en: EN_CHROME, th: TH_CHROME };

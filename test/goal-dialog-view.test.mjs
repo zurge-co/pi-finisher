@@ -9,6 +9,9 @@ import {
 	createEscGuard,
 	goalConfirmLines,
 	goalDialogAction,
+	goalDialogBreak,
+	goalDialogPaint,
+	goalDialogRule,
 	goalDialogCap,
 	goalDialogFit,
 	goalDialogIndicator,
@@ -186,11 +189,59 @@ test("the indicator appears exactly when rows are hidden, and states the true po
 	const rows = goalDialogRows(lines(24), 40);
 	const full = goalDialogWindow(rows, 0, rows.length + 5);
 	assert.equal(goalDialogIndicator(full), undefined, "nothing is hidden, so nothing claims to be hidden");
-	const scrolled = goalDialogWindow(rows, 3, 8);
-	const label = goalDialogIndicator(scrolled);
-	assert.ok(label, "a scrolled window must say so");
-	assert.match(label, new RegExp(`lines ${scrolled.top + 1}-${scrolled.top + scrolled.rows.length} of ${rows.length}`));
-	assert.match(label, new RegExp(`${scrolled.hiddenAbove} above`));
+	for (const top of [1, 3, 17]) {
+		const scrolled = goalDialogWindow(rows, top, 8);
+		const label = goalDialogIndicator(scrolled);
+		assert.ok(label, "a scrolled window must say so");
+		assert.equal(label, `▸ ${scrolled.top + 1}–${scrolled.top + scrolled.rows.length}/${rows.length}`, "the position is the window's own rows, nothing else");
+		assert.ok(goalDialogIndicator(goalDialogWindow(rows, top, 8)) === label, "the same window always reads the same position");
+	}
+});
+
+test("a case line is a hanging indent: the number is a badge, and its wrapped lines start under the text, never under the badge", () => {
+	const long = "an old token stops working the moment a new one is issued so a stolen one cannot be replayed";
+	const rows = goalDialogRows(goalConfirmLines("g", [long]), 40);
+	const first = rows.find((r) => r.kind === "case");
+	assert.ok(first.text.startsWith("▸ 1  "), `a case opens with its number, got ${JSON.stringify(first.text)}`);
+	const wrapped = rows.filter((r) => r.kind === "case").slice(1);
+	assert.ok(wrapped.length > 0, "this case is long enough to wrap, or the property is untested");
+	for (const row of wrapped) assert.equal(row.text.slice(0, first.indent), " ".repeat(first.indent), `a wrapped case line sits under the text: ${JSON.stringify(row.text)}`);
+	for (const width of [24, 40, 80]) {
+		const all = goalDialogRows(goalConfirmLines("g", Array.from({ length: 6 }, () => "a case long enough that it has to wrap somewhere in the box")), width);
+		for (const row of all) assert.ok(visibleWidth(row.text) <= width, `${JSON.stringify(row.text)} is ${visibleWidth(row.text)} wide in a ${width}-column row`);
+	}
+});
+
+test("the frame reads in one hierarchy: the goal carries its bar, a case its number, and the badge and body are painted apart", () => {
+	const stub = { fg: (token, text) => (token === "text" ? text : `${token}(${text})`), bold: (text) => `bold(${text})` };
+	const painted = goalDialogRows(goalConfirmLines("ship it", ["a case"]), 60)
+		.filter((row) => row.kind !== "blank")
+		.map((row) => [row.kind, goalDialogPaint(stub, row)]);
+	const goal = painted.find(([kind]) => kind === "goal")[1];
+	assert.match(goal, /^borderAccent\(▌ \)/, "the goal's bar takes the border accent, so the block reads as one unit");
+	assert.match(goal, /accent\(bold\(ship it\)\)/, "and the goal itself is the loudest text in the box");
+	const kase = painted.find(([kind]) => kind === "case")[1];
+	assert.match(kase, /^accent\(▸ 1  \)/, "the case number is accent");
+	assert.ok(kase.endsWith("a case"), "while the case body keeps the plain text colour");
+});
+
+test("the rule above the keys carries the position, and never overflows the box", () => {
+	for (const width of [24, 40, 80]) {
+		assert.equal(goalDialogRule(width), "─".repeat(width), "with nothing to say it is a plain rule");
+		const labelled = goalDialogRule(width, "▸ 3–10/24");
+		assert.ok(visibleWidth(labelled) <= width, `${JSON.stringify(labelled)} is ${visibleWidth(labelled)} wide in a ${width}-column box`);
+		assert.ok(labelled.endsWith(" ▸ 3–10/24"), "the label closes the rule instead of opening it");
+		assert.match(labelled, /^─{2,} /, "and a rule still leads it, so it reads as a rule");
+	}
+});
+
+test("a word longer than the box is broken on grapheme clusters that each fit the columns they claim", () => {
+	for (const limit of [1, 4, 9]) {
+		const pieces = goalDialogBreak("กกกกกก", limit);
+		assert.equal(pieces.join(""), "กกกกกก", "no character is dropped while breaking");
+		for (const piece of pieces) assert.ok(visibleWidth(piece) <= limit, `${JSON.stringify(piece)} is ${visibleWidth(piece)} wide over a ${limit}-column limit`);
+	}
+	assert.deepEqual(goalDialogBreak("", 5), [""], "an empty word is one empty row, never nothing");
 });
 
 test("wrapping keeps every character in order, respects the width, and only breaks a word when the width forces it", () => {

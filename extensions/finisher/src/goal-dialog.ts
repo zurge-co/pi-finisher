@@ -1,8 +1,8 @@
-import { Key, Text, matchesKey, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Key, Text, matchesKey, visibleWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { DynamicBorder, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { panelize } from "./models.ts";
 import { GOAL_SCROLL_KEYS, goalChrome, goalConfirmLines, type GoalAskOutcome, type GoalChromeOverrides, type GoalConfirmLine, type GoalConfirmLineKind } from "./goal-confirm.ts";
-import { graphemes, breakGraphemes, DEFAULT_GOAL_LANG } from "./human-language.ts";
+import { graphemes, DEFAULT_GOAL_LANG } from "./human-language.ts";
 import { type CustomDialogOptions, type FinisherCustom, type HarnessContext } from "./kit.ts";
 import { MAX_TIMER_MS, readConfirmTimeout } from "./goal-run.ts";
 
@@ -13,7 +13,11 @@ export interface GoalPicker {
 
 export const GOAL_DIALOG_OVERLAY: CustomDialogOptions = { overlay: true, overlayOptions: { width: "92%", minWidth: 60, maxHeight: "85%" } };
 
-export const GOAL_DIALOG_CHROME_ROWS = 6;
+export const GOAL_DIALOG_CHROME_ROWS = 7;
+
+export const GOAL_DIALOG_INSET = 2;
+
+export const GOAL_DIALOG_RULE = "─";
 
 export const GOAL_DIALOG_MIN_VIEWPORT = 1;
 
@@ -33,6 +37,20 @@ export const goalDialogAction = (data: string): GoalDialogAction => {
 	return "none";
 };
 
+export const goalDialogBreak = (word: string, limit: number): string[] => {
+	const out: string[] = [];
+	let line = "";
+	for (const glyph of graphemes(word)) {
+		const next = `${line}${glyph}`;
+		if (line && visibleWidth(next) > limit) {
+			out.push(line);
+			line = glyph;
+		} else line = next;
+	}
+	if (line) out.push(line);
+	return out.length ? out : [""];
+};
+
 export const goalDialogWrap = (text: string, width: number): string[] => {
 	const limit = Math.max(1, Math.floor(width));
 	const words = text.split(/\s+/).filter(Boolean);
@@ -44,15 +62,15 @@ export const goalDialogWrap = (text: string, width: number): string[] => {
 		line = "";
 	};
 	for (const word of words) {
-		if (graphemes(word).length > limit) {
+		if (visibleWidth(word) > limit) {
 			if (line) push(line);
-			const pieces = breakGraphemes(word, limit);
+			const pieces = goalDialogBreak(word, limit);
 			for (const piece of pieces.slice(0, -1)) out.push(piece);
 			line = pieces[pieces.length - 1];
 			continue;
 		}
 		const next = line ? `${line} ${word}` : word;
-		if (graphemes(next).length <= limit) line = next;
+		if (visibleWidth(next) <= limit) line = next;
 		else {
 			push(line);
 			line = word;
@@ -65,10 +83,31 @@ export const goalDialogWrap = (text: string, width: number): string[] => {
 export interface GoalDialogRow {
 	kind: GoalConfirmLineKind;
 	text: string;
+	indent: number;
 }
 
+const CASE_HEAD = /^(\d+)\.\s+([\s\S]*)$/;
+
+export const goalDialogHead = (kind: GoalConfirmLineKind, text: string): { head: string; body: string } => {
+	if (kind === "case") {
+		const hit = CASE_HEAD.exec(text);
+		if (hit) return { head: `▸ ${hit[1]}  `, body: hit[2] };
+	}
+	if (kind === "goal") return { head: "▌ ", body: text };
+	if (kind === "note") return { head: "▏ ", body: text };
+	return { head: "", body: text };
+};
+
 export const goalDialogRows = (lines: GoalConfirmLine[], width: number): GoalDialogRow[] =>
-	lines.flatMap((line) => (line.kind === "blank" ? [{ kind: "blank" as const, text: "" }] : goalDialogWrap(line.text, width).map((text) => ({ kind: line.kind, text }))));
+	lines.flatMap((line) => {
+		if (line.kind === "blank") return [{ kind: "blank" as const, text: "", indent: 0 }];
+		const { head, body } = goalDialogHead(line.kind, line.text);
+		const indent = graphemes(head).length;
+		const pad = " ".repeat(indent);
+		return goalDialogWrap(body, Math.max(1, Math.floor(width) - indent)).map((text, at) => (
+			{ kind: line.kind, text: at === 0 ? `${head}${text}` : `${pad}${text}`, indent }
+		));
+	});
 
 export const goalDialogCap = (termRows: number): number => Math.max(1, Math.floor((Number.isFinite(termRows) && termRows > 0 ? termRows : 24) * 0.85));
 
@@ -124,14 +163,31 @@ export const goalDialogWindow = (rows: GoalDialogRow[], top: number, viewport: n
 
 export const goalDialogIndicator = (win: GoalDialogWindow): string | undefined => {
 	if (win.hiddenAbove <= 0 && win.hiddenBelow <= 0) return undefined;
-	const last = win.top + win.rows.length;
-	return `lines ${win.top + 1}-${last} of ${win.total}  (${win.hiddenAbove} above, ${win.hiddenBelow} below)`;
+	return `▸ ${win.top + 1}–${win.top + win.rows.length}/${win.total}`;
 };
-
-export const goalDialogIndicatorWorst = (total: number): string => `lines ${total}-${total} of ${total}  (${total} above, ${total} below)`;
 
 export const goalLineColor = (kind: GoalConfirmLineKind): string =>
 	kind === "goal" ? "accent" : kind === "header" ? "muted" : kind === "case" ? "text" : "dim";
+
+export interface GoalDialogTheme {
+	fg: (token: string, text: string) => string;
+	bold: (text: string) => string;
+}
+
+export const goalDialogPaint = (theme: GoalDialogTheme, row: GoalDialogRow): string => {
+	const head = row.text.slice(0, row.indent);
+	const body = row.text.slice(row.indent);
+	if (row.kind === "goal") return `${theme.fg("borderAccent", head)}${theme.fg("accent", theme.bold(body))}`;
+	if (row.kind === "case") return `${theme.fg("accent", head)}${theme.fg("text", body)}`;
+	return theme.fg(goalLineColor(row.kind), row.text);
+};
+
+export const goalDialogRule = (width: number, label?: string): string => {
+	const room = Math.max(4, Math.floor(width));
+	if (!label) return GOAL_DIALOG_RULE.repeat(room);
+	const bar = Math.max(2, room - visibleWidth(label) - 1);
+	return `${GOAL_DIALOG_RULE.repeat(bar)} ${label}`;
+};
 
 export const askGoalViaPicker = (ctx: ExtensionContext, goal: string, cases: string[], lang?: string, chrome?: GoalChromeOverrides): Promise<GoalAskOutcome> => {
 	const detail = goalConfirmLines(goal, cases, lang, chrome)
@@ -169,38 +225,32 @@ const askGoalViaDialog = ({ ctx, custom }: GoalPicker, goal: string, cases: stri
 				top = goalDialogScroll(top, shown.viewport, shown.total, action);
 				tui.requestRender();
 			};
-			const assemble = (all: GoalDialogRow[], win: GoalDialogWindow, w: number, indicatorRows: number): string[] => {
+			const chromeRows = (text: string, w: number, paint: (line: string) => string): string[] =>
+				goalDialogWrap(text, Math.max(4, w - 2)).flatMap((line) => new Text(paint(line), 1, 0).render(w));
+			const assemble = (win: GoalDialogWindow, w: number): string[] => {
+				const position = goalDialogIndicator(win);
 				const out: string[] = [...border.render(w)];
-				out.push(...new Text(theme.fg("accent", theme.bold(words.title)), 1, 0).render(w));
+				out.push(...chromeRows(words.title, w, (line) => theme.fg("accent", theme.bold(line))));
+				out.push("");
 				for (const row of win.rows) {
-					if (row.kind === "blank") {
-						out.push("");
-						continue;
-					}
-					out.push(...new Text(theme.fg(goalLineColor(row.kind) as never, row.text), 2, 0).render(w));
+					if (row.kind === "blank") out.push("");
+					else out.push(...new Text(goalDialogPaint(theme, row), GOAL_DIALOG_INSET, 0).render(w));
 				}
-				const indicator = goalDialogIndicator(win);
-				const painted = indicator && indicatorRows > 0 ? new Text(theme.fg("dim", indicator), 1, 0).render(w) : [];
-				out.push(...painted);
-				for (let i = painted.length; i < indicatorRows; i++) out.push("");
-				out.push(...new Text(theme.fg("dim", words.keysLine), 1, 0).render(w));
-				out.push(...new Text(theme.fg("dim", words.keys), 1, 0).render(w));
+				out.push(...new Text(theme.fg("dim", goalDialogRule(Math.max(4, w - 2), position ? theme.fg("dim", position) : undefined)), 1, 0).render(w));
+				out.push(...chromeRows(words.keysLine, w, (line) => theme.fg("dim", line)));
+				out.push(...chromeRows(words.keys, w, (line) => theme.fg("dim", line)));
 				out.push(...border.render(w));
 				return panelize(theme, out, w);
 			};
-			const indicatorSlot = (total: number, w: number): number => new Text(theme.fg("dim", goalDialogIndicatorWorst(total)), 1, 0).render(w).length;
 			return {
 				render: (w: number) => {
 					const all = goalDialogRows(lines, Math.max(12, w - 4));
 					const cap = goalDialogCap(TERM_ROWS(tui));
-					const slot = indicatorSlot(all.length, w);
-					const drawAt = (viewport: number, at: number, rows: number): string[] => assemble(all, goalDialogWindow(all, at, viewport), w, rows);
-					const wanted = drawAt(1, 0, slot).length <= cap ? slot : 0;
-					const fit = goalDialogFit(all.length, top, cap, (viewport, at) => drawAt(viewport, at, wanted).length);
+					const fit = goalDialogFit(all.length, top, cap, (viewport, at) => assemble(goalDialogWindow(all, at, viewport), w).length);
 					const win = goalDialogWindow(all, fit.top, fit.viewport);
 					top = win.top;
 					shown = win;
-					return drawAt(fit.viewport, fit.top, wanted);
+					return assemble(win, w);
 				},
 				invalidate: () => {},
 				handleInput: (data: string) => {

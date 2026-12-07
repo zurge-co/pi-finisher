@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHECK_PROOF_GUIDELINE, CLARIFY_GUIDELINE, EVIDENCE_RULE, GOAL_FIRST_GUIDELINE, CONSULT_GUIDELINE, GOAL_DIALOG_SCROLL_KEYS, GOAL_OPEN_GUIDELINE, GOAL_SCROLL_KEYS, GOAL_WHEN_WORK_GUIDELINE, HARNESS_GUIDELINES, HARNESS_TOOLS, HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES, INTENT_GUIDELINE, READ_WHOLE_FILE_GUIDELINE, STATE_IS_DATA_RULE, SURFACE_TOOLS, WORK_FORCED_GUIDELINE, countOccurrences, harnessSystemPrompt, SWARM_ROUTING_GUIDELINE } from "../extensions/finisher/index.ts";
+import { CHECK_PROOF_GUIDELINE, CLARIFY_GUIDELINE, EVIDENCE_RULE, GOAL_FIRST_GUIDELINE, CONSULT_GUIDELINE, GOAL_DIALOG_SCROLL_KEYS, GOAL_OPEN_GUIDELINE, GOAL_SCROLL_KEYS, GOAL_WHEN_WORK_GUIDELINE, GOAL_WORDS_GUIDELINE, HARNESS_GUIDELINES, HARNESS_TOOLS, HYGIENE_MAX_BYTES, HYGIENE_MAX_LINES, INTENT_GUIDELINE, READ_WHOLE_FILE_GUIDELINE, STATE_IS_DATA_RULE, SURFACE_TOOLS, WORK_FORCED_GUIDELINE, countOccurrences, harnessSystemPrompt, SWARM_ROUTING_GUIDELINE } from "../extensions/finisher/index.ts";
 import { languageGuideline } from "../extensions/finisher/src/human-language.ts";
 
 const base = "you are a coding agent";
@@ -65,7 +65,7 @@ test("the routing guideline states the coder floor and that main codes alongside
 });
 
 test("the three turns differ in exactly their own rules, and no turn is told to decide and ordered to run at once", () => {
-	const intentOwning = [INTENT_GUIDELINE, GOAL_WHEN_WORK_GUIDELINE, GOAL_FIRST_GUIDELINE, WORK_FORCED_GUIDELINE, CLARIFY_GUIDELINE, CONSULT_GUIDELINE];
+	const intentOwning = [INTENT_GUIDELINE, GOAL_WHEN_WORK_GUIDELINE, GOAL_FIRST_GUIDELINE, WORK_FORCED_GUIDELINE, CLARIFY_GUIDELINE, GOAL_WORDS_GUIDELINE, CONSULT_GUIDELINE];
 	for (const lang of ["th", "en", undefined]) {
 		const [decide, consult, work] = [HARNESS_GUIDELINES(lang, "decide"), HARNESS_GUIDELINES(lang, "consult"), HARNESS_GUIDELINES(lang, "work")];
 		const rest = (rules) => rules.filter((rule) => !intentOwning.includes(rule));
@@ -110,6 +110,19 @@ test("the decision rule names the model as the decider and never mentions a word
 		assert.match(goalRule, /read (the code|to understand)/, "reading to understand the request is allowed before goal");
 		assert.doesNotMatch(goalRule, /blocked|budget/i, "and is never gated by a spent budget");
 	}
+});
+
+test("the wording rule reaches every turn that owes a goal and asks for the result the human can see, a technical fact with its consequence", () => {
+	for (const lang of ["th", "en", undefined]) {
+		assert.equal(countOccurrences(harnessSystemPrompt(base, lang, "", "work"), GOAL_WORDS_GUIDELINE), 1, "a forced work turn is told how to word its cases");
+		assert.equal(countOccurrences(harnessSystemPrompt(base, lang, "", "decide"), GOAL_WORDS_GUIDELINE), 1, "and so is a turn that decides for itself");
+		assert.equal(countOccurrences(harnessSystemPrompt(base, lang, "", "consult"), GOAL_WORDS_GUIDELINE), 0, "a conversation owes no goal, so it is never told how to word one");
+	}
+	assert.match(GOAL_WORDS_GUIDELINE, /the result the human can see and use/, "the unit of a case is a result the human can check");
+	assert.match(GOAL_WORDS_GUIDELINE, /the command that will work/, "an example of a tangible result, so the rule is not left abstract");
+	assert.match(GOAL_WORDS_GUIDELINE, /carries what that gives them/, "a technical fact is allowed only together with what it gives the human");
+	assert.match(GOAL_WORDS_GUIDELINE, /so any agent reads a module whole in one call/, "and the example of that pairing is in the rule itself");
+	assert.match(GOAL_WORDS_GUIDELINE, /only when the human named it/, "a symbol the human never said is not the human's case");
 });
 
 test("the read-whole-file rule reaches every turn and promises exactly the bound the scanner enforces", () => {

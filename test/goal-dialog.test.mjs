@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { DEFAULT_CONFIRM_TIMEOUT_MS, GOAL_TOO_MANY_CASES, goalConfirmLines, readConfirmTimeout, resetCycleState } from "../extensions/finisher/index.ts";
+import { DEFAULT_CONFIRM_TIMEOUT_MS, GOAL_TOO_MANY_CASES, goalChrome, goalConfirmLines, readConfirmTimeout, resetCycleState } from "../extensions/finisher/index.ts";
 import { askGoalConfirmation, goalLineColor } from "../extensions/finisher/src/goal-dialog.ts";
 import { registerTools } from "../extensions/finisher/src/tools.ts";
 import { createStateBox } from "../extensions/finisher/index.ts";
@@ -37,7 +37,9 @@ test("every case is shown, for any length: the human is asked about nothing they
 		const shown = goalConfirmLines("g", cases).filter((l) => l.kind === "case");
 		assert.deepEqual(shown.map((l) => l.text), cases.map((c, i) => `${i + 1}. ${c}`), `${n} cases: every one, in order, no cap and no hidden tail`);
 	}
-	assert.equal(goalConfirmLines("   ", []).find((l) => l.kind === "goal").text, "(no goal stated)", "an empty goal is named, never blank");
+	const blank = goalConfirmLines("   ", []).find((l) => l.kind === "goal").text;
+	assert.equal(blank, goalChrome().emptyGoal, "an empty goal is named, never blank — and the words are the chrome's own, so the translation follows the language");
+	assert.ok(blank.trim().length > 2, "the placeholder is a real sentence, not an empty pair of brackets");
 	for (const kind of ["goal", "blank", "header", "case", "note"]) assert.equal(typeof goalLineColor(kind), "string", `${kind} must have a colour, or the palette lookup throws in render`);
 });
 
